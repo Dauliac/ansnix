@@ -34,8 +34,8 @@
 
 ## 4. Build-time validation (`build-validation` capability)
 
-- [ ] 4.1 Implement `lib.mkRoleCheck { role, rolesPath }` — derivation that runs `yamllint` + `ansible-lint --offline --profile production` on the role directory (disk OR generated-inline).
-- [ ] 4.2 Implement `lib.mkPlaybookCheck { package, playbookFile, rolesPath, allCheckable }` — runs `--syntax-check`; if `allCheckable`, also `--check --diff`.
+- [x] 4.1 Implement `lib.mkRoleCheck { role, rolesPath }` — derivation that runs `yamllint` + `ansible-lint --offline --profile production` on the role directory (disk OR generated-inline).
+- [x] 4.2 Implement `lib.mkPlaybookCheck { package, playbookFile, rolesPath, allCheckable }` — runs `--syntax-check`; if `allCheckable`, also `--check --diff`.
 - [ ] 4.3 Pin `yamllint.yml` and `.ansible-lint` config files under `checks/config/`; documented as the project-wide standard.
 - [ ] 4.4 Aggregate role and playbook checks (disk + generated-inline) into `checks.<system>.default`; wire into `nix flake check`.
 - [ ] 4.5 Add `packages.<system>.<role>-lint` per disk role for local dev use.

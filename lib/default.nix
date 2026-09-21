@@ -270,6 +270,89 @@ let
       inherit playbookFile extraVarsFile orderedRoles rolesPath;
     };
 
+  # ── mkRoleCheck ───────────────────────────────────────────────────────────
+  # Build-time lint gate for a single role directory (disk OR generated inline).
+  # Runs yamllint + ansible-lint --offline. ANSIBLE_ROLES_PATH is extended so
+  # cross-role references inside the role resolve during lint.
+  mkRoleCheck =
+    {
+      pkgs,
+      name,
+      path,
+      rolesPath ? "",
+      yamllintConfig,
+      ansibleLintConfig,
+    }:
+    pkgs.runCommandLocal "check-role-${name}"
+      {
+        nativeBuildInputs = [
+          pkgs.yamllint
+          pkgs.ansible-lint
+          pkgs.ansible
+        ];
+      }
+      ''
+        set -e
+        export HOME=$(mktemp -d)
+        export ANSIBLE_LOCAL_TEMP=$HOME/.ansible/tmp
+        export ANSIBLE_REMOTE_TEMP=$HOME/.ansible/tmp
+        cp -r ${path} $HOME/role
+        chmod -R +w $HOME/role
+        cd $HOME/role
+        echo "── yamllint (role ${name})"
+        yamllint -c ${yamllintConfig} .
+        echo "── ansible-lint (role ${name})"
+        ${lib.optionalString (rolesPath != "") ''export ANSIBLE_ROLES_PATH="${rolesPath}"''}
+        ansible-lint --offline -c ${ansibleLintConfig} .
+        mkdir $out && touch $out/OK
+      '';
+
+  # ── mkPlaybookCheck ───────────────────────────────────────────────────────
+  # Build-time gate for a composed playbook. Always runs `--syntax-check`.
+  # When `allCheckable = true`, additionally runs `--check --diff` as a
+  # sandbox-safe dry-run. `--check` is opt-in per role because the nix builder
+  # is unprivileged / offline — apt / pam / user-in-group cannot converge here.
+  mkPlaybookCheck =
+    {
+      pkgs,
+      name,
+      package,
+      playbookFile,
+      rolesPath,
+      allCheckable ? false,
+    }:
+    pkgs.runCommandLocal "check-playbook-${name}"
+      {
+        nativeBuildInputs = [
+          package
+          pkgs.python3
+          pkgs.coreutils
+        ];
+      }
+      ''
+        set -e
+        export HOME=$(mktemp -d)
+        export ANSIBLE_LOCAL_TEMP=$HOME/.ansible/tmp
+        export ANSIBLE_REMOTE_TEMP=$HOME/.ansible/tmp
+        export ANSIBLE_ROLES_PATH="${rolesPath}"
+        echo "── syntax-check (playbook ${name})"
+        ansible-playbook \
+          --syntax-check \
+          --connection=local \
+          --inventory=localhost, \
+          ${playbookFile}
+        ${lib.optionalString allCheckable ''
+          echo "── --check --diff (playbook ${name}, all roles checkable)"
+          ansible-playbook \
+            --check \
+            --diff \
+            --connection=local \
+            --inventory=localhost, \
+            ${playbookFile}
+        ''}
+        mkdir $out && touch $out/OK
+      '';
+
   # ── mkPlaybookRunner ──────────────────────────────────────────────────────
   mkPlaybookRunner =
     {
@@ -314,6 +397,8 @@ in
     topoSort
     composePlaybook
     mkPlaybookRunner
+    mkRoleCheck
+    mkPlaybookCheck
     ;
   moduleApiVersion = 1;
 }
