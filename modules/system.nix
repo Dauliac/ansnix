@@ -202,8 +202,10 @@ in
         # ExecStartPost's rm -rf cleans up. Set `disableMarker = true` to
         # bypass the gate and force a run on every trigger.
         ExecStart = "${runner}/bin/ansnix-runner";
+        # echo -n, not printf %s: systemd expands %s in Exec lines to the
+        # manager user's shell, so printf wrote /bin/bash and the gate never matched.
         ExecStartPost = [
-          "${pkgs.bash}/bin/bash -c 'rm -rf ${cfg.markerPath} && mkdir -p ${dirOf cfg.markerPath} && printf %s ${runner} > ${cfg.markerPath}'"
+          "${pkgs.bash}/bin/bash -c 'rm -rf ${cfg.markerPath} && mkdir -p ${dirOf cfg.markerPath} && echo -n ${runner} > ${cfg.markerPath}'"
         ];
       } // lib.optionalAttrs (!cfg.disableMarker) {
         ExecCondition = "${pkgs.bash}/bin/bash -c 'test \"$(cat ${cfg.markerPath} 2>/dev/null)\" != \"${runner}\"'";
